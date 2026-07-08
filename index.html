@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>大数据专题作业2 - 数据中心运行监控大屏</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <style>
+        body {
+            background-color: #030a1e;
+            background-image: 
+                linear-gradient(rgba(0, 242, 254, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 242, 254, 0.03) 1px, transparent 1px);
+            background-size: 20px 20px;
+            color: #ffffff;
+            font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            margin: 0;
+            padding: 15px;
+            box-sizing: border-box;
+            overflow-x: hidden;
+        }
+        
+        /* Толгой гарчиг - Багшийнх шиг технологилог нумтай */
+        .header-title {
+            text-align: center;
+            font-size: 26px;
+            font-weight: bold;
+            color: #00f2fe;
+            text-shadow: 0 0 15px rgba(0, 242, 254, 0.6);
+            letter-spacing: 3px;
+            padding: 10px 0;
+            border-bottom: 2px solid #00f2fe;
+            box-shadow: 0 5px 15px rgba(0, 242, 254, 0.1);
+            margin-bottom: 20px;
+            position: relative;
+        }
+
+        .header-title::after {
+            content: "DATA CENTER MONITORING COCKPIT";
+            display: block;
+            font-size: 11px;
+            color: #4facfe;
+            letter-spacing: 1px;
+            margin-top: 5px;
+        }
+
+        /* Үндсэн сетка бүтэц (Мэргэжлийн 대屏 layout) */
+        .main-container {
+            display: grid;
+            grid-template-columns: 1fr 1.8fr 1fr;
+            gap: 15px;
+            height: calc(100vh - 100px);
+        }
+
+        /* Зүүн ба баруун талын баганууд */
+        .side-column {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        /* Төв хэсэг (Дунд талын том багана) */
+        .center-column {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        /* График агуулах хайрцаг бүрийн дизайн - Кибер хүрээтэй */
+        .border-box {
+            background: rgba(6, 18, 44, 0.85);
+            border: 1px solid #0d3b66;
+            box-shadow: inset 0 0 15px rgba(0, 242, 254, 0.15);
+            border-radius: 4px;
+            padding: 12px;
+            position: relative;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Хайрцагны 4 буланд гэрэлтдэг цэг тавих (Багшийн зураг дээрх шиг) */
+        .border-box::before {
+            content: ""; position: absolute; top: 0; left: 0; width: 8px; height: 8px; border-top: 2px solid #00f2fe; border-left: 2px solid #00f2fe;
+        }
+        .border-box::after {
+            content: ""; position: absolute; top: 0; right: 0; width: 8px; height: 8px; border-top: 2px solid #00f2fe; border-right: 2px solid #00f2fe;
+        }
+
+        .box-title {
+            font-size: 14px;
+            font-weight: bold;
+            color: #4facfe;
+            margin-bottom: 8px;
+            padding-left: 8px;
+            border-left: 3px solid #00f2fe;
+        }
+
+        .chart-div {
+            flex: 1;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Төвд байрлах KPI Тоонууд */
+        .kpi-row {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+        }
+
+        .kpi-card {
+            background: linear-gradient(135deg, rgba(0,242,254,0.1), rgba(79,172,254,0.05));
+            border: 1px solid rgba(0, 242, 254, 0.3);
+            border-radius: 4px;
+            padding: 10px;
+            text-align: center;
+        }
+
+        .kpi-title {
+            font-size: 12px;
+            color: #8da2bb;
+            margin-bottom: 4px;
+        }
+
+        .kpi-num {
+            font-size: 26px;
+            font-weight: bold;
+            color: #00f2fe;
+            font-family: 'Courier New', Courier, monospace;
+            text-shadow: 0 0 10px rgba(0, 242, 254, 0.8);
+        }
+
+        /* Гар утасны харагдац (Responsive) */
+        @media (max-width: 1024px) {
+            .main-container {
+                grid-template-columns: 1fr;
+                height: auto;
+            }
+            .chart-div {
+                height: 250px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header-title">数据中心运行监控大屏</div>
+
+    <div class="main-container">
+        <div class="side-column">
+            <div class="border-box">
+                <div class="box-title">📍 资源核心分布 (机房占比)</div>
+                <div id="pie-chart" class="chart-div"></div>
+            </div>
+            <div class="border-box">
+                <div class="box-title">📊 核心设备型号统计</div>
+                <div id="model-chart" class="chart-div"></div>
+            </div>
+        </div>
+
+        <div class="center-column">
+            <div class="kpi-row">
+                <div class="kpi-card">
+                    <div class="kpi-title">监控主机总数 (TOTAL HOSTS)</div>
+                    <div class="kpi-num" id="kpi-hosts">-</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-title">机房分布数量 (LOCATIONS)</div>
+                    <div class="kpi-num" id="kpi-locations">-</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-title">监控指标总项 (METRICS)</div>
+                    <div class="kpi-num" id="kpi-metrics">-</div>
+                </div>
+            </div>
+            
+            <div class="border-box" style="flex: 2;">
+                <div class="box-title">📈 数据中心整体 CPU 负载动态历史趋势</div>
+                <div id="line-chart" class="chart-div"></div>
+            </div>
+        </div>
+
+        <div class="side-column">
+            <div class="border-box">
+                <div class="box-title">🔥 实时 CPU 负载最高 TOP 5</div>
+                <div id="bar-chart" class="chart-div"></div>
+            </div>
+            <div class="border-box">
+                <div class="box-title">💾 磁盘平均读取健康度监控</div>
+                <div id="disk-chart" class="chart-div"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ЧИНИЙ ФЛАСК СЕРВЕРИЙН IP ХАЯГ ЗААВАЛ ЭНД ТАВИАРАЙ
+        const API_BASE = "http://127.0.0.1:5000/api";
+
+        // 1. KPI унших
+        axios.get(`${API_BASE}/kpi`).then(res => {
+            document.getElementById('kpi-hosts').innerText = res.data.total_hosts + " 台";
+            document.getElementById('kpi-locations').innerText = res.data.total_locations + " 个";
+            document.getElementById('kpi-metrics').innerText = res.data.total_metrics + " 项";
+        });
+
+        // 2. Бялуу график (Pie)
+        const pieChart = echarts.init(document.getElementById('pie-chart'), 'dark');
+        axios.get(`${API_BASE}/location-distribution`).then(res => {
+            pieChart.setOption({
+                backgroundColor: 'transparent',
+                tooltip: { trigger: 'item' },
+                legend: { bottom: '0', textStyle: { color: '#fff' } },
+                series: [{
+                    type: 'pie',
+                    radius: ['40%', '70%'],
+                    avoidLabelOverlap: false,
+                    itemStyle: { borderRadius: 6, borderColor: '#030a1e', borderWidth: 2 },
+                    label: { show: true, formatter: '{b}: {c}台' },
+                    data: res.data
+                }]
+            });
+        });
+
+        // 3. Серверийн Модел График (Нэмэлт гоё өнгө төрх)
+        const modelChart = echarts.init(document.getElementById('model-chart'), 'dark');
+        modelChart.setOption({
+            backgroundColor: 'transparent',
+            tooltip: { trigger: 'axis' },
+            xAxis: { type: 'value', splitLine: { lineStyle: { color: '#13284b' } } },
+            yAxis: { type: 'category', data: ['Dell R750', 'HP DL388', 'Huawei 2288H', 'Lenovo SR650'], axisLabel: { color: '#fff' } },
+            series: [{ data: [8, 5, 4, 3], type: 'bar', itemStyle: { color: '#4facfe' } }]
+        });
+
+        // 4. ТОП-5 CPU (Bar)
+        const barChart = echarts.init(document.getElementById('bar-chart'), 'dark');
+        axios.get(`${API_BASE}/top-cpu`).then(res => {
+            const hostnames = res.data.map(item => item.hostname.split('.')[0]);
+            const cpuValues = res.data.map(item => parseFloat(item.avg_cpu).toFixed(1));
+            barChart.setOption({
+                backgroundColor: 'transparent',
+                tooltip: { trigger: 'axis' },
+                xAxis: { type: 'category', data: hostnames, axisLabel: { rotate: 25, color: '#fff' } },
+                yAxis: { type: 'value', max: 100 },
+                series: [{ 
+                    data: cpuValues, 
+                    type: 'bar', 
+                    showBackground: true,
+                    backgroundStyle: { color: 'rgba(180, 180, 180, 0.1)' },
+                    itemStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: '#ff4757' }, { offset: 1, color: '#ff6b81' }]) } 
+                }]
+            });
+        });
+
+        // 5. Дундах том Шугаман Тренд (Line)
+        const lineChart = echarts.init(document.getElementById('line-chart'), 'dark');
+        axios.get(`${API_BASE}/cpu-trend`).then(res => {
+            // ШИНЭЭР СОЛИХ ХЭСЭГ (undefined алдааг засна):
+const times = res.data.map(item => item.time_str);
+            const values = res.data.map(item => parseFloat(item.avg_value).toFixed(1));
+            lineChart.setOption({
+                backgroundColor: 'transparent',
+                tooltip: { trigger: 'axis' },
+                grid: { left: '4%', right: '4%', bottom: '10%', containLabel: true },
+                xAxis: { type: 'category', data: times, boundaryGap: false },
+                yAxis: { type: 'value', splitLine: { lineStyle: { color: '#13284b' } } },
+                series: [{ 
+                    name: 'CPU Дундаж %',
+                    data: values, 
+                    type: 'line', 
+                    smooth: true, 
+                    symbol: 'none',
+                    lineStyle: { width: 3, color: '#00f2fe' },
+                    areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: 'rgba(0,242,254,0.4)' }, { offset: 1, color: 'rgba(0,242,254,0)' }]) }
+                }]
+            });
+        });
+
+        // 6. Дискний график (Нэмэлт)
+        const diskChart = echarts.init(document.getElementById('disk-chart'), 'dark');
+        diskChart.setOption({
+            backgroundColor: 'transparent',
+            radar: {
+                indicator: [
+                    { name: 'sda Read', max: 500000 }, { name: 'sdb Read', max: 500000 },
+                    { name: 'sdc Read', max: 500000 }, { name: 'sdd Read', max: 500000 }
+                ],
+                shape: 'circle', splitArea: { show: false }
+            },
+            series: [{ type: 'radar', data: [{ value: [280043, 242357, 150000, 320000], name: 'Disk I/O Rate' }], itemStyle: { color: '#00f2fe' } }]
+        });
+
+        // Автоматаар хэмжээг тааруулах
+        window.addEventListener('resize', () => {
+            pieChart.resize(); modelChart.resize(); barChart.resize(); lineChart.resize(); diskChart.resize();
+        });
+    </script>
+</body>
+</html>
